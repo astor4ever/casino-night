@@ -4,8 +4,8 @@
 //  Klucz "anon" jest publiczny z założenia – dostęp chronią reguły RLS.
 // ================================================================
 window.CASINO_CONFIG = {
-  SUPABASE_URL: "https://TWOJ-PROJEKT.supabase.co",
-  SUPABASE_ANON_KEY: "WKLEJ-TUTAJ-ANON-KEY",
+  SUPABASE_URL: "https://adjjnutqwcbmrrtqgodr.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_MK3ICWCWGNvECp6NHoMYmQ_Kj_TMhT5",
 
   EVENT_TITLE: "CASINO NIGHT",
   EVENT_DATE: "02 · 01 · 2027",
