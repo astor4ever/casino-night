@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Casino Night – TV 🎰</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/tv.css">
+</head>
+<body>
+<div id="stage">
+  <div id="scenes" class="fill"></div>
+  <div id="shade" class="fill"></div>
+  <div id="mini" class="corner off"><h3>RANKING</h3><div class="orn"><i></i>♠<i></i></div><div id="miniRows"></div></div>
+  <div id="qrBox" class="corner">
+    <div id="qr"></div>
+    <div id="qrTxt"><b>📸</b>Zrób zdjęcie<span>– pojawi się tutaj!</span></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/demo.js"></script>
+<script>
+(function () {
+  const { sb, cfg, params, DEMO, publicUrl, FAMILIES, fmt } = window.Casino;
+  const T = cfg.TV, W = 1920, H = 1080;
+  const $ = id => document.getElementById(id);
+  const ROTATION = ["single", "collage", "polaroid", "ranking", "dossier"];
+  // ?only=ranking (albo inny tryb; „new” i „leader” = podgląd ekranów NOWE ZDJĘCIE / NOWY LIDER)
+  const ONLY = ROTATION.concat("new", "leader").indexOf(params.get("only")) >= 0 ? params.get("only") : null;
+
+  /* ---------- Narzędzia ---------- */
+  function el(cls, text, tag) {              // teksty gości zawsze przez textContent (bez HTML)
+    const e = document.createElement(tag || "div");
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const add = (parent, ...kids) => { kids.forEach(k => k && parent.appendChild(k)); return parent; };
+  const css = (e, props) => {
+    for (const k in props) { if (k.startsWith("--")) e.style.setProperty(k, props[k]); else e.style[k] = props[k]; }
+    return e;
+  };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  function shuffle(a) {
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  // Scena ma zawsze 1920×1080 i jest skalowana do okna – układ jest identyczny na każdym TV.
+  function fit() {
+    $("stage").style.transform = `scale(${Math.min(innerWidth / W, innerHeight / H)}) translate(-50%, -50%)`;
+  }
+  addEventListener("resize", fit); fit();
+
+  // Ładuje i dekoduje obraz ZANIM trafi na ekran; null = nie udało się.
+  function loadImg(path, tries = 1) {
+    const url = publicUrl(path);
+    if (!url) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const img = new Image();
+      const timer = setTimeout(() => done(false), 20000);
+      function done(ok) {
+        clearTimeout(timer); img.onload = img.onerror = null;
+        if (ok) (img.decode ? img.decode() : Promise.resolve()).then(() => resolve(img), () => resolve(img));
+        else if (tries > 1) sleep(1500).then(() => loadImg(path, tries - 1)).then(resolve);
+        else resolve(null);
+      }
+      img.onload = () => done(true); img.onerror = () => done(false);
+      img.src = url;
+    });
+  }
+  async function loadPhotos(list) {
+    const imgs = await Promise.all(list.map(p => loadImg(p.path)));
+    return list.map((p, i) => ({ p, img: imgs[i] })).filter(x => x.img && photos.has(x.p.id));
+  }
+
+  /* ---------- Dane ---------- */
+  const photos = new Map();     // id → wiersz
+  const seen = new Set();       // zdjęcia już znane (nie ogłaszaj drugi raz)
+  const deleted = new Set();    // usunięte przez Bank – nie wracają nawet ze spóźnionego odświeżenia
+  const shown = new Map();      // id → ile razy było w trybie pojedynczym
+  let players = [], dossiers = [], firstLoad = true, current = null;
+  let queue = [];               // przerwania rotacji: { mode: "new", photo } albo { mode: "leader", id }
+
+  const byNewest = () => Array.from(photos.values()).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  const byBalance = list => list.slice().sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name, "pl"));
+
+  function interrupt(item) {
+    queue.push(item);
+    if (current && !current.item) current.cancel();   // trwające przerwanie niech się skończy
+  }
+  function addPhoto(row, announce) {
+    if (deleted.has(row.id)) return;
+    photos.set(row.id, row);
+    if (seen.has(row.id)) return;
+    seen.add(row.id);
+    // Nowe zdjęcie startuje z najniższym licznikiem z puli, żeby nie zdominowało rotacji.
+    let min = Infinity; shown.forEach(v => { min = Math.min(min, v); });
+    shown.set(row.id, min === Infinity ? 0 : min);
+    if (announce && ONLY !== "ranking" && ONLY !== "dossier") interrupt({ mode: "new", photo: row });
+  }
+  function removePhoto(id) {
+    deleted.add(id); photos.delete(id); shown.delete(id);
+    queue = queue.filter(q => !q.photo || q.photo.id !== id);
+    // Moderacja działa natychmiast – także dla zdjęcia, które właśnie jest na ekranie.
+    document.querySelectorAll("[data-pid]").forEach(e => {
+      if (e.dataset.pid !== id) return;
+      e.style.visibility = "hidden";
+      if (current && (current.mode === "new" || current.mode === "single")) current.cancel();
+    });
+  }
+  let leaderId = null, playersReady = false, leaderTimer;
+  function setPlayers(rows) {
+    players = byBalance(rows);
+    mini.update(players);
+    $("mini").classList.toggle("off", !players.length);
+    if (current && current.onPlayers) current.onPlayers();
+    watchLeader();
+  }
+  function watchLeader() {
+    const a = players[0], b = players[1];
+    const clear = a && b && a.balance > b.balance ? a.id : null;       // remis nie zmienia lidera
+    if (!playersReady || !players.some(p => p.id === leaderId)) {
+      if (!playersReady || leaderId) { leaderId = clear; playersReady = true; return; }
+    }
+    clearTimeout(leaderTimer);
+    if (!clear || clear === leaderId) return;
+    // W pełnym rankingu daj najpierw wierszom zamienić się miejscami. Chwila zwłoki pozwala też Bankowi cofnąć pomyłkę.
+    leaderTimer = setTimeout(() => {
+      leaderId = clear;
+      queue = queue.filter(q => q.mode !== "leader");
+      interrupt({ mode: "leader", id: clear });
+    }, current && current.mode === "ranking" ? 3000 : 1200);
+  }
+
+  async function refresh() {
+    const before = Array.from(photos.keys());
+    const [ph, pl, ds] = await Promise.all([
+      sb.from("photos").select("*").order("created_at", { ascending: false }).limit(1000),
+      sb.from("players").select("*"),
+      sb.from("dossiers").select("*").order("created_at")
+    ]);
+    if (ph.error) console.warn("photos:", ph.error.message);
+    else {
+      const ids = new Set(ph.data.map(r => r.id));
+      if (ph.data.length < 1000) before.forEach(id => { if (!ids.has(id)) removePhoto(id); });
+      // Fallback, gdy realtime nie działa: ogłoś maks. 5 najnowszych nieznanych, resztę dodaj po cichu.
+      const fresh = new Set(firstLoad ? [] : ph.data.filter(r => !seen.has(r.id)).slice(0, 5).map(r => r.id));
+      ph.data.slice().reverse().forEach(r => addPhoto(r, fresh.has(r.id)));
+      firstLoad = false;
+    }
+    if (pl.error) console.warn("players:", pl.error.message); else setPlayers(pl.data);
+    if (ds.error) console.warn("dossiers:", ds.error.message); else dossiers = ds.data;
+  }
+  const safeRefresh = () => refresh().catch(e => console.warn("Odświeżenie nieudane:", e.message));
+
+  let channel = null;
+  function subscribe() {
+    const upsert = (list, m) => list.filter(x => x.id !== (m.new.id || m.old.id)).concat(m.eventType === "DELETE" ? [] : m.new);
+    const on = (table, fn) => ch.on("postgres_changes", { event: "*", schema: "public", table }, fn);
+    const ch = channel = sb.channel("tv-" + Date.now());
+    on("photos", m => { if (m.eventType === "DELETE") removePhoto(m.old.id); else addPhoto(m.new, m.eventType === "INSERT"); });
+    on("players", m => setPlayers(upsert(players, m)));
+    on("dossiers", m => { dossiers = upsert(dossiers, m); });
+    ch.subscribe(status => {
+      if (ch !== channel) return;
+      if (status === "SUBSCRIBED") return safeRefresh();  // dociągnij to, co mogło umknąć
+      channel = null;                                     // błąd / zerwanie: załóż kanał od nowa
+      setTimeout(() => { sb.removeChannel(ch); subscribe(); }, 5000);
+    });
+  }
+
+  /* ---------- Panele w rogach ---------- */
+  function avatar(p) {
+    const a = el("ava");
+    if (p.avatar_path) a.style.backgroundImage = `url("${publicUrl(p.avatar_path)}")`;
+    else a.textContent = (p.name || "?").trim().charAt(0).toUpperCase();
+    return a;
+  }
+  function family(p) {
+    const f = FAMILIES[p.family], e = el("fam", f ? f.sym : "");
+    if (f) e.style.color = f.color;
+    return e;
+  }
+  const money = n => fmt(n).replace("-", "−");
+
+  // Licznik jak w automacie: kręcą się tylko cyfry, które się zmieniły.
+  function odometer(from, to) {
+    const box = el("odo"), text = money(to), old = from == null ? null : String(Math.abs(from)).split("").reverse();
+    let k = 0; const spin = [];
+    text.split("").reverse().forEach(c => {
+      let cell;
+      if (!/\d/.test(c)) cell = el(/\s/.test(c) ? "sep" : "", c, "span");
+      else {
+        const a = old ? Number(old[k] || 0) : Number(c), b = Number(c);
+        cell = el("", a === b ? c : null, "span");
+        if (a !== b) {
+          const reel = el("", null, "i"), up = to > from;
+          for (let n = 0; n < 20; n++) add(reel, el("", String(n % 10), "em"));
+          const pos = n => `translateY(${-n * 1.3}em)`;       // w górę przy wygranej, w dół przy przegranej
+          reel.style.transform = pos(up ? a : a + 10);
+          reel.style.transitionDuration = 1.3 + k * .25 + "s";
+          spin.push(() => { reel.style.transform = pos(up ? b + (b < a ? 10 : 0) : b + (b > a ? 0 : 10)); });
+          add(cell, reel);
+        }
+        k++;
+      }
+      box.insertBefore(cell, box.firstChild);
+    });
+    return { box, start() { void box.offsetWidth; spin.forEach(f => f()); } };
+  }
+
+  /* Tablica rankingu: wiersze mają stałe elementy, a miejsce to tylko transform – dzięki temu
+     przy zmianie kolejności płynnie zamieniają się miejscami (efekt FLIP bez przeliczania układu). */
+  function Board(box, o) {           // o: { pick(players) → [{ p, rank, slot }], pos(slot) → transform, content(p) }
+    const rows = new Map();
+    function setBalance(r, p) {
+      const odo = odometer(r.balance, p.balance);
+      r.bal.textContent = ""; r.bal.classList.toggle("neg", p.balance < 0);
+      add(r.bal, odo.box, el("", "💵", "small")); odo.start();
+      if (r.balance != null) {
+        const d = p.balance - r.balance, badge = el("delta " + (d > 0 ? "up" : "down"), (d > 0 ? "+" : "−") + fmt(Math.abs(d)));
+        r.el.querySelectorAll(".delta").forEach(x => x.remove());
+        add(r.el, badge); setTimeout(() => badge.remove(), 3600);
+      }
+      r.balance = p.balance;
+    }
+    function update(players) {
+      const vis = o.pick(players), keep = new Set(vis.map(v => v.p.id));
+      rows.forEach((r, id) => {
+        if (keep.has(id)) return;
+        rows.delete(id); r.el.style.opacity = 0; setTimeout(() => r.el.remove(), 1000);
+      });
+      vis.forEach(({ p, rank, slot }) => {
+        const sig = [p.name, p.family, p.avatar_path].join("|");
+        let r = rows.get(p.id), fresh = !r;
+        if (r && r.sig !== sig) { r.el.remove(); r = null; }
+        if (!r) {
+          r = { el: el("prow"), chip: el("", null, "span"), medal: el("medal"), bal: el("bal"), sig, balance: null, rank };
+          add(r.el, add(el("chip"), r.chip), ...o.content(p, r), r.bal);
+          add(box, r.el); rows.set(p.id, r);
+          r.el.style.transform = o.pos(slot) + (fresh ? " translateY(40px)" : "");
+          r.el.style.transitionDelay = fresh ? slot * .12 + "s" : "0s";
+          void r.el.offsetWidth;
+          setTimeout(() => { r.el.style.transitionDelay = "0s"; }, 2200);
+        }
+        if (r.balance !== p.balance) setBalance(r, p);
+        r.el.style.zIndex = rank < r.rank ? 3 : 1;             // awansujący przechodzi nad spadającym
+        r.rank = rank;
+        r.chip.textContent = rank; r.medal.textContent = ["🥇", "🥈", "🥉"][rank - 1] || "";
+        r.el.classList.toggle("top", rank <= 3);
+        r.el.style.transform = o.pos(slot); r.el.style.opacity = 1;
+      });
+    }
+    return { update };
+  }
+  const mini = Board($("miniRows"), {
+    pick: list => list.slice(0, 3).map((p, i) => ({ p, rank: i + 1, slot: i })),
+    pos: i => `translateY(${i * 70}px)`,
+    content: p => [el("nm ellipsis", p.name)]
+  });
+  function renderQr() {
+    const key = params.get("k") || (DEMO ? "DEMO" : "");
+    const fail = t => { $("qr").style.display = "none"; $("qrTxt").textContent = t; };
+    if (!key) return fail("Brak klucza w adresie. Otwórz link do TV z panelu Banku.");
+    const url = new URL("upload.html?k=" + encodeURIComponent(key), location.href).href;
+    try {
+      new QRCode($("qr"), { text: url, width: 472, height: 472, correctLevel: QRCode.CorrectLevel.M });
+      $("qr").title = "";
+    } catch (e) { console.warn("QR:", e); fail("Nie udało się wczytać kodu QR – odśwież stronę."); }
+  }
+
+  /* ---------- Sceny ----------
+     Każda: async (ctx) => { el, run } albo null (brak danych). `run` trwa tyle, ile scena;
+     ctx.wait() kończy się wcześniej po ctx.cancel(). */
+  const deco = () => add(el("fill deco"), ...[1, 2, 3, 4].map(() => el("", null, "i")));
+  const ornament = (sym, cls) => add(el("orn" + (cls ? " " + cls : "")), el("", null, "i"), document.createTextNode(sym || "♠"), el("", null, "i"));
+  function plaque(p) {
+    if (!p.caption && !p.author) return null;
+    return add(el("plaque"), p.caption && el("cap clamp2" + (p.caption.length > 60 ? " long" : ""), p.caption), p.author && el("by ellipsis", "📸 " + p.author));
+  }
+  function framed(img, cx, cy, maxW, maxH) {
+    const k = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    return add(css(el("framed"), { width: w + "px", height: h + "px", left: cx - w / 2 + "px", top: cy - h / 2 + "px" }), img);
+  }
+
+  // Rozmyte tło bez filtra CSS: obraz zmniejszony do kilkunastu pikseli i rozciągnięty.
+  function softBackground(img) {
+    const small = el("", null, "canvas"), c = el("bg", null, "canvas");
+    small.width = 16; small.height = 9; c.width = 320; c.height = 180;
+    const k = Math.max(16 / img.naturalWidth, 9 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+    small.getContext("2d").drawImage(img, (16 - w) / 2, (9 - h) / 2, w, h);
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(small, 0, 0, 320, 180);
+    x.fillStyle = "rgba(8,6,4,.68)"; x.fillRect(0, 0, 320, 180);
+    return c;
+  }
+
+  let lastSingle = null;
+  function pickSingle() {    // najrzadziej pokazywane najpierw; przypięte trochę częściej
+    const score = p => (shown.get(p.id) || 0) - (p.pinned ? 1 : 0) + Math.random() * .9;
+    const list = Array.from(photos.values()).filter(p => p.id !== lastSingle || photos.size === 1);
+    return list.map(p => [score(p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])[0];
+  }
+  async function sceneSingle() {
+    const p = pickSingle();
+    if (!p) return null;
+    shown.set(p.id, (shown.get(p.id) || 0) + 1); lastSingle = p.id;
+    const img = await loadImg(p.path);
+    if (!img || !photos.has(p.id)) return null;
+    const s = el("scene s-single"); s.dataset.pid = p.id;
+    css(s, { "--t": T.singleSeconds + 2 + "s", "--ox": rand(30, 70) + "%", "--oy": rand(30, 55) + "%" });
+    // Poziome wypełniają ekran; pionowe i kwadratowe w ramie na rozmytym tle, żeby nie ucinać głów.
+    if (img.naturalWidth / img.naturalHeight >= 1.25) { add(s, img); img.className = "cover kb"; }
+    else {
+      add(s, softBackground(img), framed(img, W / 2, 500, 860, 872)); img.className = "kb";
+    }
+    add(s, deco(), plaque(p));
+    return { el: s, run: ctx => ctx.wait(T.singleSeconds) };
+  }
+
+  // Siatka 4×3 bez dolnych rogów (tam są panele): [kolumna, wiersz, szer., wys.]
+  const GRID9 = [[1, 0, 2, 1], [0, 0, 1, 1], [3, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1], [2, 1, 1, 1], [3, 1, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1]];
+  const GRID4 = [[0, 0, 2, 2], [2, 0, 2, 2], [1, 2, 1, 1], [2, 2, 1, 1]];
+  async function sceneCollage() {
+    if (photos.size < 4) return null;
+    const all = byNewest(), pinned = shuffle(all.filter(p => p.pinned)).slice(0, 3);
+    const rest = all.filter(p => pinned.indexOf(p) < 0);
+    // Przypięte + 3 najnowsze zawsze, reszta losowo z ostatnich – kolaż za każdym razem inny.
+    const items = await loadPhotos(pinned.concat(rest.slice(0, 3), shuffle(rest.slice(3, 24))).slice(0, 9));
+    if (items.length < 4) return null;
+    const grid = items.length >= 9 ? GRID9 : GRID4;
+    const s = el("scene lattice s-collage"), G = 16, MX = 96, MY = 54, cw = 420, ch = 313.33;
+    const order = shuffle(grid.map((_, i) => i));
+    shuffle(items.slice(0, grid.length)).forEach(({ p, img }, i) => {
+      const [c, r, w, h] = grid[i];
+      const t = css(el("tile"), {
+        left: MX + c * (cw + G) + "px", top: MY + r * (ch + G) + "px",
+        width: w * cw + (w - 1) * G + "px", height: h * ch + (h - 1) * G + "px", "--d": .3 + order[i] * .25 + "s"
+      });
+      t.dataset.pid = p.id;
+      add(s, add(t, img, (p.caption || p.author) && el("by ellipsis", p.caption || "📸 " + p.author)));
+    });
+    return { el: s, run: ctx => ctx.wait(T.collageSeconds) };
+  }
+
+  const SLOTS = [[325, 300], [645, 325], [960, 290], [1275, 325], [1595, 300], [720, 750], [1200, 750], [960, 730]];
+  async function scenePolaroid() {
+    if (photos.size < 2) return null;
+    const items = await loadPhotos(shuffle(byNewest().slice(0, 40)).slice(0, SLOTS.length));
+    if (items.length < 2) return null;
+    const s = el("scene felt s-polaroid");
+    add(s, add(el("print"), el("", cfg.EVENT_TITLE), ornament("♠")));
+    const slots = shuffle(SLOTS);
+    const cards = items.map(({ p, img }, i) => {
+      const r = rand(-12, 12);
+      const c = css(el("pola"), {
+        left: slots[i][0] + rand(-35, 35) + "px", top: slots[i][1] + rand(-25, 25) + "px",
+        "--r": r + "deg", "--r0": r + rand(-16, 16) + "deg"
+      });
+      c.dataset.pid = p.id;
+      return add(c, img, el("ellipsis", p.caption || p.author || ""));
+    });
+    add(s, ...cards);
+    return { el: s, run: async ctx => {
+      const step = Math.min(1.3, T.polaroidSeconds * .65 / cards.length);
+      await ctx.wait(.7);
+      for (const c of cards) { if (ctx.cancelled) return; c.classList.add("drop"); await ctx.wait(step); }
+      await ctx.wait(Math.max(2, T.polaroidSeconds - .7 - step * cards.length));
+    } };
+  }
+
+  // Podium zawsze na górze, pod nim po 6 kolejnych miejsc; przy większej liczbie graczy strony się zmieniają.
+  const PER_PAGE = 6;
+  async function sceneRanking() {
+    if (!players.length) return null;
+    const s = el("scene lattice s-ranking"), box = el(); box.id = "board";
+    const pages = () => Math.max(1, Math.ceil((players.length - 3) / PER_PAGE));
+    let page = 0;
+    const board = Board(box, {
+      pick: list => {
+        const from = 3 + page * PER_PAGE, row = (p, i) => ({ p, rank: i + 1, slot: i < 3 ? i : i - page * PER_PAGE });
+        return list.map(row).filter((v, i) => i < 3 || (i >= from && i < from + PER_PAGE));
+      },
+      pos: i => (i < 3 ? `translateY(${i * 108}px)` : `translateY(${330 + (i - 3) * 83}px) scale(.8)`),
+      content: (p, r) => [avatar(p), el("nm ellipsis", p.name), r.medal, family(p)]
+    });
+    add(s, deco(), add(css(el("headline"), { top: "66px" }), el("goldtext", "Ranking", "span")), css(ornament("♠"), { position: "absolute", left: "660px", top: "152px", width: "600px" }), box);
+    return { el: s, run: async ctx => {
+      ctx.onPlayers = () => { page = Math.min(page, pages() - 1); board.update(players); };
+      board.update(players);
+      for (;;) {
+        await ctx.wait(Math.max(7, T.rankingSeconds / pages()));
+        if (ctx.cancelled || ++page >= pages()) return;
+        board.update(players);
+      }
+    } };
+  }
+
+  let dossierIdx = 0;
+  async function sceneDossier() {
+    if (!dossiers.length) return null;
+    const d = dossiers[dossierIdx++ % dossiers.length];
+    const img = await loadImg(d.image_path);
+    const s = el("scene lattice s-dossier");
+    const f = add(el("file"), add(el("kick", "AKTA KASYNA · "), el("", "POSZUKIWANY", "b")),
+      el("goldtext clamp2", d.name, "h1"), d.title && el("ttl clamp2", d.title), ornament("♦", "left"));
+    (d.body || "").split("\n").map(l => l.trim()).filter(Boolean).forEach((l, i) => {
+      const m = /^([^:]{1,32}:)\s*(.*)$/.exec(l), line = css(el("ln"), { "--d": 1 + i * .45 + "s" });
+      add(f, m ? add(line, el("", m[1] + " ", "b"), el("", m[2], "span")) : add(line, el("", l, "span")));
+    });
+    add(s, deco(), add(el("portrait", img ? null : "♠"), img), el("stamp", "POSZUKIWANY"), f,
+      add(el("seal"), el("goldtext", "BANK"), ornament("♠"), el("", cfg.EVENT_TITLE + " · " + cfg.EVENT_DATE.replace(/ /g, ""), "small")));
+    return { el: s, run: async ctx => {
+      // Kartoteka ma się skończyć nad dolnymi panelami; długie wpisy lekko zmniejszamy.
+      const max = 620, h = f.offsetHeight;
+      if (h > max) css(f, { transformOrigin: "0 0", transform: `scale(${Math.max(.55, max / h)})` });
+      await ctx.wait(T.dossierSeconds);
+    } };
+  }
+
+  async function sceneNew(ctx) {
+    const p = ctx.item.photo, img = await loadImg(p.path, 3);
+    if (!img || !photos.has(p.id)) return null;
+    const s = el("scene gala s-new"), pl = plaque(p); s.dataset.pid = p.id;
+    const fr = framed(img, W / 2, pl ? 512 : 605, 850, pl ? 650 : 820);
+    fr.classList.add("calm");
+    add(s, el("rays"), deco(), fr, add(el("banner"), el("", "🎰", "em"), el("goldtext", "NOWE ZDJĘCIE!", "span")), pl, el("flash"));
+    return { el: s, run: () => ctx.wait(T.newPhotoSeconds) };
+  }
+
+  async function sceneLeader(ctx) {
+    const p = players[0];
+    if (!p || p.id !== ctx.item.id) return null;         // w międzyczasie ktoś go wyprzedził
+    await loadImg(p.avatar_path);
+    const s = el("scene s-leader"), w = el("fill leader calm");
+    add(w, el("crown", "👑"), el("k goldtext", "NOWY LIDER"), css(ornament("♠"), { width: "620px" }), avatar(p), el("who goldtext ellipsis", p.name + "!"), el("sum", money(p.balance) + " 💵"));
+    add(s, el("rays"), deco(), w, el("flash"));
+    return { el: s, run: () => ctx.wait(T.leaderSeconds || 5) };
+  }
+
+  async function sceneWelcome() {
+    const s = el("scene lattice s-welcome"), w = el("fill welcome");
+    add(w, el("goldtext", cfg.EVENT_TITLE, "h1"), css(ornament("♠"), { width: "760px" }), el("dt", cfg.EVENT_DATE), el("", "Zeskanuj kod i wrzuć pierwsze zdjęcie", "p"));
+    return { el: add(s, deco(), w), run: ctx => ctx.wait(10) };
+  }
+
+  const SCENES = { single: sceneSingle, collage: sceneCollage, polaroid: scenePolaroid, ranking: sceneRanking, dossier: sceneDossier, new: sceneNew, leader: sceneLeader, welcome: sceneWelcome };
+
+  /* ---------- Reżyser ---------- */
+  async function play(mode, item) {
+    const ctx = {
+      mode, item, cancelled: false, wake: null,
+      cancel() { this.cancelled = true; if (this.wake) this.wake(); },
+      wait(sec) {
+        if (this.cancelled) return Promise.resolve();
+        return new Promise(r => { const t = setTimeout(r, sec * 1000); this.wake = () => { clearTimeout(t); r(); }; });
+      }
+    };
+    try {
+      // Poprzednia scena zostaje na ekranie, dopóki nowa nie jest w całości załadowana.
+      const scene = await SCENES[mode](ctx);
+      if (!scene || (!item && queue.length)) return false;
+      const old = Array.from($("scenes").children);
+      add($("scenes"), scene.el);
+      current = ctx;
+      void scene.el.offsetWidth;                       // wymuś reflow, żeby zadziałał fade
+      scene.el.classList.add("on");
+      document.body.dataset.mode = mode;
+      setTimeout(() => old.forEach(o => o.remove()), 1500);
+      await scene.run(ctx);
+      return true;
+    } catch (e) { console.error("Scena " + mode + ":", e); return false; }
+  }
+
+  async function direct() {
+    let i = 0, misses = 0;
+    for (;;) {
+      if (queue.length) { const q = queue.shift(); await play(q.mode, q); continue; }
+      if (ONLY === "new" || ONLY === "leader") {
+        const p = ONLY === "new" ? byNewest()[0] : players[0];
+        if (!p || !(await play(ONLY, { photo: p, id: p.id }))) await play("welcome");
+        continue;
+      }
+      const list = ONLY ? [ONLY] : ROTATION, mode = list[i % list.length];
+      let ok = false;
+      for (let n = mode === "single" ? Math.min(T.singleCount, photos.size) : 1; n > 0 && !queue.length; n--) ok = (await play(mode)) || ok;
+      if (queue.length) continue;                      // przerwane nowym zdjęciem → potem wróć do tego trybu
+      i++;
+      misses = ok ? 0 : misses + 1;
+      if (misses >= list.length) { misses = 0; await play("welcome"); }
+    }
+  }
+
+  /* ---------- Start ---------- */
+  function keepAwake() {                               // nie pozwól laptopowi wygasić ekranu
+    if (navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").catch(() => {});
+  }
+  document.addEventListener("visibilitychange", keepAwake); keepAwake();
+
+  async function start() {
+    renderQr();
+    if (sb) {                                          // w ?demo to baza w pamięci z assets/demo.js
+      await Promise.race([safeRefresh(), sleep(8000)]);
+      subscribe();
+      setInterval(safeRefresh, 60000);
+      if (DEMO) window.CasinoDemo.simulate(!ONLY);
+    }
+    direct();
+  }
+  start();
+})();
+</script>
+</body>
+</html>

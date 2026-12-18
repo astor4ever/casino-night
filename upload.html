@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Casino Cam 📸</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  body { min-height: 100vh; padding: 22px 18px 40px; }
+  .card { max-width: 460px; margin: 0 auto; padding: 22px 18px; }
+  h1 { font-size: 28px; text-align: center; margin: 4px 0 2px; }
+  .date { text-align: center; color: var(--ivory); font-family: var(--serif); letter-spacing: .2em; font-size: 13px; margin-bottom: 18px; }
+  .shoot { font-size: 22px; padding: 22px; margin-top: 8px; }
+  .row { display: flex; gap: 10px; margin-top: 10px; }
+  #preview { width: 100%; border-radius: 12px; border: 2px solid var(--gold); display: none; margin-top: 14px; max-height: 55vh; object-fit: contain; background: #000; }
+  #status { text-align: center; min-height: 26px; margin-top: 14px; font-weight: 600; }
+  #status.ok { color: var(--gold); } #status.err { color: #ff6b6b; }
+  .hidden { display: none !important; }
+  .suits { text-align: center; font-size: 22px; letter-spacing: .5em; margin-top: 6px; }
+  .suits .r { color: var(--red); }
+</style>
+</head>
+<body class="lattice">
+<div class="card gold-frame" style="background:var(--bg)">
+  <div class="suits">♠<span class="r">♥</span>♣<span class="r">♦</span></div>
+  <h1 class="title">CASINO CAM</h1>
+  <div class="date" id="date"></div>
+  <div class="orn"><i></i>♠<i></i></div>
+
+  <div id="noKey" class="hidden">
+    <p style="text-align:center">Zeskanuj kod QR z telewizora, żeby wrzucić zdjęcie 🎰</p>
+  </div>
+
+  <div id="main">
+    <label for="author">Twoje imię (opcjonalnie)</label>
+    <input id="author" maxlength="40" placeholder="np. Michał">
+
+    <input id="camera" type="file" accept="image/*" capture="environment" class="hidden">
+    <input id="gallery" type="file" accept="image/*" class="hidden">
+    <button class="btn shoot" id="btnShoot">📸 ZRÓB ZDJĘCIE</button>
+    <div class="row"><button class="btn ghost" id="btnGallery">🖼️ Wybierz z galerii</button></div>
+
+    <img id="preview" alt="podgląd">
+
+    <div id="sendBox" class="hidden">
+      <label for="caption">Podpis (opcjonalnie)</label>
+      <input id="caption" maxlength="120" placeholder="np. Grzegorz właśnie przegrał wszystko">
+      <div class="row">
+        <button class="btn ghost" id="btnCancel" style="flex:1">Anuluj</button>
+        <button class="btn" id="btnSend" style="flex:2">🎰 NA EKRAN!</button>
+      </div>
+    </div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+(function () {
+  const { sb, cfg, params, resizeToJpeg, uuid, DEMO } = window.Casino;
+  const $ = id => document.getElementById(id);
+  $("date").textContent = cfg.EVENT_DATE;
+
+  const key = params.get("k");
+  if (!key && !DEMO) { $("noKey").classList.remove("hidden"); $("main").classList.add("hidden"); return; }
+
+  try { $("author").value = localStorage.getItem("casino_author") || ""; } catch (e) {}
+
+  let current = null;
+  const status = (t, cls) => { $("status").textContent = t; $("status").className = cls || ""; };
+
+  function pick(input) { input.value = ""; input.click(); }
+  $("btnShoot").onclick = () => pick($("camera"));
+  $("btnGallery").onclick = () => pick($("gallery"));
+
+  async function onFile(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    status("Przygotowuję zdjęcie…");
+    try {
+      current = await resizeToJpeg(f);
+      $("preview").src = URL.createObjectURL(current);
+      $("preview").style.display = "block";
+      $("sendBox").classList.remove("hidden");
+      $("btnShoot").classList.add("hidden"); $("btnGallery").parentElement.classList.add("hidden");
+      status("");
+    } catch (err) { status("Nie udało się wczytać zdjęcia 😕", "err"); }
+  }
+  $("camera").onchange = onFile;
+  $("gallery").onchange = onFile;
+
+  function reset() {
+    current = null;
+    $("preview").style.display = "none";
+    $("sendBox").classList.add("hidden");
+    $("caption").value = "";
+    $("btnShoot").classList.remove("hidden"); $("btnGallery").parentElement.classList.remove("hidden");
+  }
+  $("btnCancel").onclick = () => { reset(); status(""); };
+
+  $("btnSend").onclick = async () => {
+    if (!current) return;
+    const author = $("author").value.trim();
+    try { localStorage.setItem("casino_author", author); } catch (e) {}
+    $("btnSend").disabled = true;
+    status("Wysyłam… ⏳");
+    try {
+      if (DEMO) { await new Promise(r => setTimeout(r, 800)); }
+      else {
+        const path = `guests/${uuid()}.jpg`;
+        const up = await sb.storage.from("party").upload(path, current, { contentType: "image/jpeg", upsert: false });
+        if (up.error) throw up.error;
+        const rpc = await sb.rpc("add_photo", { k: key, p: path, c: $("caption").value, a: author });
+        if (rpc.error) throw rpc.error;
+      }
+      reset();
+      status("Leci na ekran! 🎰 Zrób kolejne!", "ok");
+    } catch (err) {
+      console.error(err);
+      status("Nie udało się wysłać. Spróbuj jeszcze raz.", "err");
+    } finally { $("btnSend").disabled = false; }
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Casino Night 🎰</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 22px 18px; }
+  .card { width: 100%; max-width: 460px; padding: 40px 24px; text-align: center; background: var(--bg); }
+  .suits { font-size: 30px; letter-spacing: .5em; text-indent: .5em; }
+  .suits .r { color: var(--red); }
+  h1 { font-size: 34px; margin: 14px 0 6px; }
+  .date { font-family: var(--serif); letter-spacing: .2em; margin-bottom: 30px; }
+  a.btn { display: block; text-decoration: none; font-size: 22px; padding: 22px; }
+  p { margin: 0; font-size: 18px; line-height: 1.5; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body class="lattice">
+<main class="card gold-frame">
+  <div class="suits">♠<span class="r">♥</span>♣<span class="r">♦</span></div>
+  <h1 class="title" id="title"></h1>
+  <div class="date" id="date"></div>
+  <div class="orn" style="margin-bottom:28px"><i></i>♠<i></i></div>
+  <a class="btn hidden" id="go">📸 ZRÓB ZDJĘCIE</a>
+  <p id="noKey">Zeskanuj kod QR z telewizora, żeby wrzucić zdjęcie 🎰</p>
+</main>
+<script src="config.js"></script>
+<script>
+  const cfg = window.CASINO_CONFIG, key = new URLSearchParams(location.search).get("k");
+  document.getElementById("title").textContent = cfg.EVENT_TITLE;
+  document.getElementById("date").textContent = cfg.EVENT_DATE;
+  if (key) {
+    const go = document.getElementById("go");
+    go.href = "upload.html?k=" + encodeURIComponent(key);
+    go.classList.remove("hidden");
+    document.getElementById("noKey").classList.add("hidden");
+  }
+</script>
+</body>
+</html>

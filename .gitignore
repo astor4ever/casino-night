@@ -1,0 +1,10 @@
+# Repo jest publiczne – żadnych zdjęć gości
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+*.zip
+.env*
+node_modules/
+.claude/

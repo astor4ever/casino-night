@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Bank – Casino Night 💰</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  body { min-height: 100vh; padding: 16px 14px 90px; }
+  .hidden { display: none !important; }
+  #login { max-width: 420px; margin: 6vh auto 0; padding: 24px 20px; background: var(--bg); }
+  #app { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 26px; text-align: center; margin: 6px 0; }
+  h2 { font-size: 19px; margin: 0 0 4px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; padding: 10px 0; background: var(--bg); }
+  nav button { flex: 1; min-width: 0; padding: 12px 2px; border: 1px solid var(--gold-d); border-radius: 10px; background: var(--bg2); color: var(--gold); font: 700 13px var(--sans); cursor: pointer; }
+  nav button.on { background: var(--gold); color: var(--bg); }
+  .box { padding: 16px; margin-bottom: 14px; background: var(--bg2); border: 1px solid var(--gold-d); border-radius: 12px; }
+  .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .row > .btn { flex: 1; }
+  .btn { font-size: 16px; }
+  .btn.small { min-height: 42px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 14px; }
+  #key { font: 700 24px/1.4 ui-monospace, Consolas, monospace; color: var(--gold); letter-spacing: .06em; word-break: break-all; }
+  .switch { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--ivory); font-size: 17px; cursor: pointer; }
+  .switch input { width: 26px; height: 26px; accent-color: var(--gold); }
+  .link { display: flex; gap: 8px; margin-top: 6px; }
+  .link input { flex: 1; min-width: 0; font-size: 13px; }
+
+  #photoGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .ph { overflow: hidden; border: 1px solid var(--gold-d); border-radius: 10px; background: var(--bg2); }
+  .ph.pinned { border: 2px solid var(--gold); box-shadow: 0 0 14px rgba(212,175,95,.4); }
+  .ph img { display: block; width: 100%; height: 150px; object-fit: cover; background: #000; }
+  .ph .t { padding: 8px 8px 0; min-height: 42px; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+  .ph .row { margin: 0; padding: 8px; flex-wrap: nowrap; }
+
+  .pl { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; }
+  .ava { width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--gold); background: #2a2118 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font: 700 22px var(--serif); color: var(--gold); }
+  .pl .nm { min-width: 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+  .pl .bal { font-family: var(--serif); font-size: 19px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+  .pl .bal.neg { color: #ff6b6b; }
+  .quick { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+  .quick button { min-height: 46px; padding: 0; border: 1px solid var(--gold); border-radius: 8px; background: #211b12; color: var(--gold); font: 700 15px var(--sans); cursor: pointer; }
+  .quick button.minus { border-color: var(--red); color: #ff8d95; }
+  .tools { grid-column: 1 / -1; display: grid; grid-template-columns: 1.15fr 1fr 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .tools input { min-width: 0; height: 46px; padding: 8px; text-align: center; font-weight: 700; }
+  .tools .btn { width: 100%; min-height: 46px; padding: 2px; font: 700 14px/1.15 var(--sans); letter-spacing: 0; }
+  .avaBtn { position: relative; padding: 0; border: 0; background: none; cursor: pointer; }
+  .avaBtn::after { content: "📷"; position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px; border: 1px solid var(--gold); border-radius: 50%; background: var(--bg); font-size: 12px; line-height: 22px; text-align: center; }
+  .avaBtn:disabled { opacity: .4; }
+  .edit { padding: 8px 4px; border: 0; background: none; font-size: 17px; cursor: pointer; }
+
+  .ds { display: grid; grid-template-columns: 90px 1fr; gap: 14px; }
+  .ds .pic { width: 90px; height: 120px; border: 1px solid var(--gold); border-radius: 6px; background: #000 center/cover no-repeat; }
+  .ds pre { margin: 6px 0 0; font: 14px/1.45 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: 92vw; padding: 13px 20px; border: 2px solid var(--gold); border-radius: 12px; background: var(--bg); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #toast.on { opacity: 1; pointer-events: auto; }
+  #toast { display: flex; align-items: center; gap: 14px; }
+  #toast button { min-height: 44px; padding: 0 16px; border: 1px solid var(--gold); border-radius: 8px; background: var(--gold); color: var(--bg); font: 700 15px var(--sans); cursor: pointer; }
+  #toast.err { border-color: var(--red); color: #ff8d95; }
+</style>
+</head>
+<body class="lattice">
+
+<form id="login" class="gold-frame hidden">
+  <h1 class="title">BANK</h1>
+  <div class="orn"><i></i>♠<i></i></div>
+  <p class="muted" style="text-align:center">Panel tylko dla Banku</p>
+  <label for="email">E-mail</label>
+  <input id="email" type="email" autocomplete="username" required>
+  <label for="pass">Hasło</label>
+  <input id="pass" type="password" autocomplete="current-password" required>
+  <div class="row"><button class="btn" id="btnLogin">Zaloguj</button></div>
+</form>
+
+<div id="app" class="hidden">
+  <header><h1 class="title">♠ Bank</h1><button class="btn ghost small" id="btnLogout">Wyloguj</button></header>
+  <nav id="tabs">
+    <button data-tab="players">🏆 Gracze</button>
+    <button data-tab="photos">📸 Zdjęcia</button>
+    <button data-tab="dossiers">🕵️ Akta</button>
+    <button data-tab="settings">⚙️ Opcje</button>
+  </nav>
+
+  <section id="tab-players" class="hidden">
+    <div id="playerList"></div>
+    <form class="box" id="playerForm">
+      <h2 class="title" id="playerFormTitle"></h2>
+      <div class="two">
+        <div><label for="pName">Imię</label><input id="pName" maxlength="40" required></div>
+        <div><label for="pFamily">Rodzina</label>
+          <select id="pFamily"><option value="">– brak –</option><option value="pik">♠ Pik</option><option value="kier">♥ Kier</option><option value="trefl">♣ Trefl</option></select></div>
+        <div id="pBalanceBox"><label for="pBalance">Saldo na start</label><input id="pBalance" type="number" inputmode="numeric" step="100" value="0"></div>
+        <div><label for="pAvatar">Avatar (opcjonalnie)</label><input id="pAvatar" type="file" accept="image/*"></div>
+      </div>
+      <div class="row"><button type="button" class="btn ghost hidden" id="playerCancel">Anuluj</button><button type="button" class="btn red hidden" id="playerDelete">Usuń gracza</button><button class="btn">Zapisz gracza</button></div>
+    </form>
+  </section>
+
+  <section id="tab-photos" class="hidden">
+    <div class="box">
+      <span id="photoCount" class="muted"></span>
+      <div class="row"><button class="btn ghost" id="btnReload">🔄 Odśwież</button><button class="btn ghost" id="btnZip">⬇️ Pobierz wszystkie (ZIP)</button></div>
+    </div>
+    <div id="photoGrid"></div>
+  </section>
+
+  <section id="tab-dossiers" class="hidden">
+    <form class="box" id="dossierForm">
+      <h2 class="title" id="dossierFormTitle"></h2>
+      <div class="two">
+        <div><label for="dName">Imię</label><input id="dName" maxlength="60" required></div>
+        <div><label for="dTitle">Tytuł</label><input id="dTitle" maxlength="120" placeholder="Poszukiwany za: blef na parze dwójek"></div>
+      </div>
+      <label for="dBody">Kartoteka (każda linia osobno, najlepiej 3–7 linii)</label>
+      <textarea id="dBody" rows="6" maxlength="1000" placeholder="Pseudonim: Pokerowa Twarz&#10;Znaki szczególne: mruga przy dobrej karcie"></textarea>
+      <label for="dImage">Portret (najlepiej pionowy)</label><input id="dImage" type="file" accept="image/*">
+      <div class="row"><button type="button" class="btn ghost hidden" id="dossierCancel">Anuluj</button><button class="btn">Zapisz akta</button></div>
+    </form>
+    <div id="dossierList"></div>
+  </section>
+
+  <section id="tab-settings" class="hidden">
+    <div class="box">
+      <h2 class="title">Wrzucanie zdjęć</h2>
+      <label class="switch"><input type="checkbox" id="uploadOpen"><span id="uploadLabel"></span></label>
+      <label>Klucz uploadu</label><div id="key"></div>
+      <div class="row"><button class="btn red" id="btnNewKey">Wygeneruj nowy klucz</button></div>
+    </div>
+    <div class="box">
+      <h2 class="title">Linki</h2>
+      <label>Telewizor</label>
+      <div class="link"><input id="linkTv" readonly><button class="btn small" data-copy="linkTv">Kopiuj</button></div>
+      <label>Goście (to samo co kod QR)</label>
+      <div class="link"><input id="linkUp" readonly><button class="btn small" data-copy="linkUp">Kopiuj</button></div>
+    </div>
+  </section>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/demo.js"></script>
+<script>
+(function () {
+  const { sb, publicUrl, resizeToJpeg, uuid, FAMILIES, fmt } = window.Casino;
+  const $ = id => document.getElementById(id);
+  const MAX_INT = 2147483647;
+
+  function el(cls, text, tag) {              // dane zawsze przez textContent (bez HTML)
+    const e = document.createElement(tag || "div");
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const add = (parent, ...kids) => { kids.forEach(k => k && parent.appendChild(k)); return parent; };
+  function button(cls, text, fn, label) {
+    const b = el(cls, text, "button"); b.type = "button"; b.onclick = () => busy(b, fn);
+    if (label) { b.title = label; b.setAttribute("aria-label", label); }
+    return b;
+  }
+  let toastTimer;
+  function toast(text, err, undo) {          // undo → przycisk „Cofnij” przez 5 s
+    $("toast").textContent = text; $("toast").className = "on" + (err ? " err" : "");
+    if (undo) {
+      const b = el("", "Cofnij", "button"); b.type = "button";
+      b.onclick = () => { $("toast").className = ""; busy(null, undo); };
+      add($("toast"), b);
+    }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").className = ""; }, undo ? 5000 : err ? 6000 : 2200);
+  }
+  // Wspólna obsługa: blokada przycisku na czas pracy + komunikat o błędzie.
+  async function busy(btn, fn) {
+    if (btn) btn.disabled = true;
+    try { await fn(); }
+    catch (e) { console.warn(e); toast("Nie udało się: " + (e.message || "błąd połączenia"), true); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  async function ok(query) { const { data, error } = await query; if (error) throw error; return data; }
+  // RLS przy braku uprawnień nie zwraca błędu, tylko 0 wierszy – tu zamieniamy to na błąd.
+  async function okRow(query) {
+    const rows = await ok(query.select());
+    if (!rows.length) throw new Error("brak uprawnień albo wpis już nie istnieje");
+    return rows[0];
+  }
+  async function uploadImage(input, folder, size) {
+    const f = input.files && input.files[0];
+    if (!f) return null;
+    const path = `${folder}/${uuid()}.jpg`;
+    await ok(sb.storage.from("party").upload(path, await resizeToJpeg(f, size), { contentType: "image/jpeg" }));
+    return path;
+  }
+  async function removeFile(path) {          // plik-sierota to drobiazg – nie psuj przez niego całej akcji
+    if (!path) return;
+    const { error } = await sb.storage.from("party").remove([path]);
+    if (error) console.warn("Plik został w storage:", path, error.message);
+  }
+  function avatar(p) {
+    const a = el("ava");
+    if (p.avatar_path) a.style.backgroundImage = `url("${publicUrl(p.avatar_path)}")`;
+    else a.textContent = p.name.trim().charAt(0).toUpperCase();
+    return a;
+  }
+
+  /* ---------- Gracze ---------- */
+  let players = [], editPlayer = null, sortTimer;
+  async function loadPlayers() { players = await ok(sb.from("players").select("*")); renderPlayers(); }
+  function playerForm(p) {
+    editPlayer = p || null;
+    $("playerForm").reset();
+    $("playerFormTitle").textContent = p ? "Edytuj: " + p.name : "Dodaj gracza";
+    $("pName").value = p ? p.name : ""; $("pFamily").value = (p && p.family) || "";
+    $("pBalanceBox").classList.toggle("hidden", !!p); $("playerCancel").classList.toggle("hidden", !p); $("playerDelete").classList.toggle("hidden", !p);
+    if (p) $("playerForm").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function parseBalance(v) {
+    const n = Number(String(v).replace(/\s/g, ""));
+    if (String(v).trim() === "" || !Number.isInteger(n) || Math.abs(n) > MAX_INT) throw new Error("wpisz kwotę (liczbę całkowitą)");
+    return n;
+  }
+  // Stuknięcie w awatar → aparat/galeria → od razu nowe zdjęcie gracza (także na TV).
+  function avatarButton(p) {
+    const b = el("avaBtn", null, "button"), input = el("hidden", null, "input");
+    b.type = "button"; b.title = "Zmień awatar"; b.setAttribute("aria-label", "Zmień awatar: " + p.name);
+    input.type = "file"; input.accept = "image/*";
+    b.onclick = () => { input.value = ""; input.click(); };
+    input.onchange = () => busy(b, async () => {
+      const path = await uploadImage(input, "avatars", 512);
+      if (!path) return;
+      await okRow(sb.from("players").update({ avatar_path: path }).eq("id", p.id));
+      const old = p.avatar_path;
+      p.avatar_path = path;
+      b.replaceChild(avatar(p), b.firstChild);
+      toast(`${p.name}: nowy awatar ✔`);
+      await removeFile(old);
+    });
+    return add(el(), add(b, avatar(p)), input);
+  }
+  const signed = n => (n < 0 ? "−" : "+") + fmt(Math.abs(n));
+  const cards = new Map();                   // id → funkcja odświeżająca saldo na karcie
+  function scheduleSort() {
+    // Sortuj dopiero po chwili spokoju i nie w trakcie wpisywania kwoty, żeby lista nie uciekała spod palca.
+    clearTimeout(sortTimer);
+    sortTimer = setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a.closest && a.closest(".tools") && a.value) return scheduleSort();
+      renderPlayers();
+    }, 2500);
+  }
+  function applied(p, balance, delta, undoable) {
+    if (balance == null) throw new Error("brak uprawnień albo gracz już nie istnieje");
+    p.balance = balance;
+    if (cards.has(p.id)) cards.get(p.id)();
+    scheduleSort();
+    toast(`${p.name} ${signed(delta)} → ${fmt(balance)}`, false, undoable && (() => change(p, -delta, false)));
+  }
+  async function change(p, delta, undoable = true) {
+    applied(p, await ok(sb.rpc("add_balance", { pid: p.id, delta })), delta, undoable);
+  }
+  async function setExact(p, value) {
+    const before = p.balance;
+    if (value === before) return toast(`${p.name}: saldo bez zmian`);
+    applied(p, await ok(sb.rpc("set_balance", { pid: p.id, value })), value - before, true);
+  }
+  function renderPlayers() {
+    const box = $("playerList"); box.textContent = ""; cards.clear();
+    if (!players.length) add(box, el("box muted", "Brak graczy. Dodaj pierwszego poniżej."));
+    players.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name, "pl"));
+    players.forEach((p, i) => {
+      const f = FAMILIES[p.family], bal = el("bal"), nm = el("nm", `${i + 1}. ${p.name} `);
+      if (f) { const s = el("", f.sym, "span"); s.style.color = f.color; add(nm, s); }
+      const edit = button("edit", "✏️", () => playerForm(p), "Edytuj: " + p.name);
+      const show = () => { bal.textContent = fmt(p.balance) + " 💵"; bal.classList.toggle("neg", p.balance < 0); };
+      cards.set(p.id, show); show();
+
+      const quick = el("quick");
+      [-500, -100, 100, 500, 1000].forEach(d => add(quick, button(d < 0 ? "minus" : "", (d > 0 ? "+" : "−") + Math.abs(d), () => change(p, d))));
+
+      const amount = el("", null, "input");
+      amount.type = "number"; amount.inputMode = "numeric"; amount.step = 100; amount.placeholder = "kwota";
+      amount.setAttribute("aria-label", "Kwota: " + p.name);
+      const withAmount = fn => async () => {
+        const n = parseBalance(amount.value);
+        await fn(n); amount.value = ""; amount.blur();
+      };
+      const tools = add(el("tools"), amount,
+        button("btn ghost small", "Dodaj", withAmount(n => change(p, Math.abs(n)))),
+        button("btn ghost small", "Odejmij", withAmount(n => change(p, -Math.abs(n)))),
+        button("btn ghost small", "Ustaw dokładnie", withAmount(n => setExact(p, n))));
+      add(box, add(el("box pl"), avatarButton(p), add(nm, edit), bal, quick, tools));
+    });
+  }
+  $("playerDelete").onclick = () => busy($("playerDelete"), async () => {
+    const p = editPlayer;
+    if (!p || !confirm(`Usunąć gracza ${p.name}?`)) return;
+    await okRow(sb.from("players").delete().eq("id", p.id));
+    await removeFile(p.avatar_path);
+    playerForm(); await loadPlayers(); toast("Usunięto ✔");
+  });
+  $("playerCancel").onclick = () => playerForm();
+  $("playerForm").onsubmit = e => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      const name = $("pName").value.trim(), old = editPlayer;
+      if (!name) throw new Error("podaj imię");
+      const row = { name, family: $("pFamily").value || null };
+      if (!old) row.balance = parseBalance($("pBalance").value || "0");
+      const path = await uploadImage($("pAvatar"), "avatars", 512);
+      if (path) row.avatar_path = path;
+      await okRow(old ? sb.from("players").update(row).eq("id", old.id) : sb.from("players").insert(row));
+      if (old && path) await removeFile(old.avatar_path);
+      playerForm(); await loadPlayers(); toast("Zapisano ✔");
+    });
+  };
+
+  /* ---------- Zdjęcia ---------- */
+  let photos = [];
+  async function loadPhotos() {
+    photos = await ok(sb.from("photos").select("*").order("created_at", { ascending: false }).limit(1000));
+    renderPhotos();
+  }
+  function renderPhotos() {
+    const grid = $("photoGrid"); grid.textContent = "";
+    $("photoCount").textContent = `Zdjęć: ${photos.length}`;
+    photos.forEach(p => {
+      const card = el("ph" + (p.pinned ? " pinned" : "")), img = el("", null, "img");
+      img.loading = "lazy"; img.alt = p.caption || "zdjęcie"; img.src = publicUrl(p.path);
+      const a = el("", null, "a"); a.href = publicUrl(p.path); a.target = "_blank"; a.rel = "noopener";
+      const time = new Date(p.created_at).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+      add(card, add(a, img), el("t", [time, p.author, p.caption].filter(Boolean).join(" · ")), add(el("row"),
+        button("btn small" + (p.pinned ? "" : " ghost"), "📌", async () => {
+          p.pinned = (await okRow(sb.from("photos").update({ pinned: !p.pinned }).eq("id", p.id))).pinned; renderPhotos();
+        }, p.pinned ? "Odepnij" : "Przypnij"),
+        button("btn small red", "🗑️", async () => {
+          if (!confirm("Usunąć to zdjęcie na stałe?")) return;
+          await okRow(sb.from("photos").delete().eq("id", p.id));   // najpierw wiersz: natychmiast znika z TV
+          await removeFile(p.path);
+          photos = photos.filter(x => x.id !== p.id); renderPhotos();
+        }, "Usuń")));
+      add(grid, card);
+    });
+  }
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement("script"); s.src = src; s.onload = res;
+      s.onerror = () => rej(new Error("nie wczytano biblioteki ZIP")); document.head.appendChild(s);
+    });
+  }
+  $("btnZip").onclick = () => busy($("btnZip"), async () => {
+    const btn = $("btnZip"), label = btn.textContent;
+    try {
+      await loadPhotos();
+      if (!photos.length) return toast("Nie ma jeszcze zdjęć");
+      if (!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+      const zip = new JSZip(); let failed = 0, i = 0;
+      for (const p of photos.slice().reverse()) {
+        btn.textContent = `Pobieram ${++i}/${photos.length}…`;
+        try {
+          const r = await fetch(publicUrl(p.path)); if (!r.ok) throw new Error(r.status);
+          const who = (p.author || "gosc").replace(/[^\p{L}\p{N}_-]+/gu, "_");
+          zip.file(`${String(i).padStart(3, "0")}_${who}.jpg`, await r.blob());
+        } catch (e) { failed++; console.warn(p.path, e); }
+      }
+      const a = document.createElement("a"), url = URL.createObjectURL(await zip.generateAsync({ type: "blob", compression: "STORE" }));
+      a.href = url; a.download = "casino-night.zip"; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (failed) toast(`Nie pobrano ${failed} zdjęć – spróbuj ponownie`, true); else toast("ZIP gotowy ✔");
+    } finally { btn.textContent = label; }
+  });
+  $("btnReload").onclick = () => busy($("btnReload"), loadPhotos);
+
+  /* ---------- Akta ---------- */
+  let dossiers = [], editDossier = null;
+  async function loadDossiers() { dossiers = await ok(sb.from("dossiers").select("*").order("created_at")); renderDossiers(); }
+  function dossierForm(d) {
+    editDossier = d || null;
+    $("dossierForm").reset();
+    $("dossierFormTitle").textContent = d ? "Edytuj: " + d.name : "Dodaj akta";
+    $("dName").value = d ? d.name : ""; $("dTitle").value = (d && d.title) || ""; $("dBody").value = (d && d.body) || "";
+    $("dossierCancel").classList.toggle("hidden", !d);
+    if (d) $("dossierForm").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function renderDossiers() {
+    const box = $("dossierList"); box.textContent = "";
+    if (!dossiers.length) add(box, el("box muted", "Brak akt. Dodaj pierwsze powyżej."));
+    dossiers.forEach(d => {
+      const pic = el("pic"); if (d.image_path) pic.style.backgroundImage = `url("${publicUrl(d.image_path)}")`;
+      add(box, add(el("box ds"), pic, add(el(), el("title", d.name, "h2"), el("muted", d.title || ""), el("", d.body || "", "pre"),
+        add(el("row"), button("btn ghost small", "✏️ Edytuj", () => dossierForm(d)),
+          button("btn red small", "🗑️ Usuń", async () => {
+            if (!confirm(`Usunąć akta: ${d.name}?`)) return;
+            await okRow(sb.from("dossiers").delete().eq("id", d.id));
+            await removeFile(d.image_path);
+            if (editDossier && editDossier.id === d.id) dossierForm();
+            await loadDossiers();
+          })))));
+    });
+  }
+  $("dossierCancel").onclick = () => dossierForm();
+  $("dossierForm").onsubmit = e => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      const name = $("dName").value.trim(), old = editDossier;
+      if (!name) throw new Error("podaj imię");
+      const row = { name, title: $("dTitle").value.trim() || null, body: $("dBody").value.trim() || null };
+      const path = await uploadImage($("dImage"), "dossiers", 1600);
+      if (path) row.image_path = path;
+      await okRow(old ? sb.from("dossiers").update(row).eq("id", old.id) : sb.from("dossiers").insert(row));
+      if (old && path) await removeFile(old.image_path);
+      dossierForm(); await loadDossiers(); toast("Zapisano ✔");
+    });
+  };
+
+  /* ---------- Ustawienia ---------- */
+  let settings = null;
+  const loadSettings = async () => {
+    settings = (await ok(sb.from("settings").select("*").eq("id", 1)))[0] || null;
+    if (settings) renderSettings();
+    return settings;
+  };
+  function renderSettings() {
+    $("key").textContent = settings.upload_key;
+    $("uploadOpen").checked = settings.upload_enabled;
+    $("uploadLabel").textContent = settings.upload_enabled ? "Upload otwarty – goście mogą wrzucać" : "Upload zamknięty";
+    const link = page => new URL(`${page}?k=${encodeURIComponent(settings.upload_key)}`, location.href).href;
+    $("linkTv").value = link("tv.html"); $("linkUp").value = link("upload.html");
+  }
+  async function saveSettings(patch) { settings = await okRow(sb.from("settings").update(patch).eq("id", 1)); }
+  $("uploadOpen").onchange = () => busy($("uploadOpen"), async () => {
+    try { await saveSettings({ upload_enabled: $("uploadOpen").checked }); toast("Zapisano ✔"); }
+    finally { renderSettings(); }            // po błędzie przełącznik wraca do stanu faktycznego
+  });
+  $("btnNewKey").onclick = () => busy($("btnNewKey"), async () => {
+    if (!confirm("Stary kod QR przestanie działać, a na TV trzeba będzie otworzyć nowy link. Kontynuować?")) return;
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    await saveSettings({ upload_key: Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("") });
+    renderSettings(); toast("Nowy klucz gotowy – otwórz nowy link na TV");
+  });
+  document.querySelectorAll("[data-copy]").forEach(b => {
+    b.onclick = () => busy(b, async () => {
+      const i = $(b.dataset.copy); i.select();
+      if (navigator.clipboard) await navigator.clipboard.writeText(i.value); else document.execCommand("copy");
+      toast("Skopiowano ✔");
+    });
+  });
+
+  /* ---------- Zakładki i logowanie ---------- */
+  const LOADERS = { players: loadPlayers, photos: loadPhotos, dossiers: loadDossiers, settings: loadSettings };
+  let tab = "players";
+  function openTab(name) {
+    tab = name;
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+    Object.keys(LOADERS).forEach(t => $("tab-" + t).classList.toggle("hidden", t !== name));
+    busy(null, LOADERS[name]);
+  }
+  document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
+
+  let channel = null, photoTimer;
+  async function enter() {
+    if (!(await loadSettings())) {
+      await sb.auth.signOut();
+      throw new Error("to konto nie jest administratorem – uruchom ponownie setup.sql");
+    }
+    $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+    playerForm(); dossierForm(); openTab("players");
+    if (!channel) {                          // nowe zdjęcia gości wskakują same
+      channel = sb.channel("admin").on("postgres_changes", { event: "INSERT", schema: "public", table: "photos" }, () => {
+        clearTimeout(photoTimer); photoTimer = setTimeout(() => { if (tab === "photos") busy(null, loadPhotos); }, 800);
+      }).subscribe();
+    }
+  }
+  const showLogin = () => { $("app").classList.add("hidden"); $("login").classList.remove("hidden"); };
+  $("login").onsubmit = e => {
+    e.preventDefault();
+    busy($("btnLogin"), async () => {
+      const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pass").value });
+      if (error) throw new Error(error.message === "Invalid login credentials" ? "zły e-mail lub hasło" : error.message);
+      $("pass").value = "";
+      await enter();
+    });
+  };
+  $("btnLogout").onclick = () => busy($("btnLogout"), () => sb.auth.signOut());
+
+  (async () => {
+    if (!sb) { showLogin(); $("btnLogin").disabled = true; return toast("Nie wczytano biblioteki Supabase – odśwież stronę", true); }
+    sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") showLogin(); });
+    const { data } = await sb.auth.getSession();
+    if (!data.session) return showLogin();
+    await busy(null, async () => { try { await enter(); } catch (e) { showLogin(); throw e; } });
+  })();
+})();
+</script>
+</body>
+</html>
